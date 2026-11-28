@@ -27,6 +27,7 @@ $EDITOR ~/.gitconfig.local  # Add your GPG key and other secrets
 - **npm**: `~/.npmrc` with no secrets; the GitHub Packages token comes from `NODE_AUTH_TOKEN` (keys)
 - **direnv**: `~/.envrc` for everything under `~`; reads tokens from `~/.ssh/tokens` at load time, holds none
 - **atuin**: `~/.config/atuin/config.toml` for SQLite-backed shell history on Ctrl-R; the encryption key lives in `~/.local/share/atuin`, not here
+- **gemini**: Antigravity CLI (`agy`) settings, status line script and plugin toggles under `~/.gemini`. Apply with `stow --no-folding gemini` so `~/.gemini` stays a real directory and `agy` keeps its conversations and caches out of this repo
 - **Security**: GPG signing, SSH key management, and secret handling patterns
 - **Documentation**: Complete guides following industry standards
 
