@@ -1,0 +1,15 @@
+{
+  "colorScheme": "light",
+  "model": "Gemini 4 Carbon (Medium)",
+  "statusLine": {
+    "type": "command",
+    "command": "~/.gemini/antigravity-cli/statusline.sh",
+    "enabled": true,
+    "stack_with_default": true
+  },
+  "trustedWorkspaces": [
+    "/Users/rcogley",
+    "/Users/rcogley/dev/esolia-2025",
+    "/Users/rcogley/dev/jac-2026"
+  ]
+}

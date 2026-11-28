@@ -8,6 +8,9 @@ directory is a stow package whose contents mirror the home directory layout
 
 - `claude/` — Claude Code global config: `settings.json`, global `CLAUDE.md`,
   `commands/` (skills), `rules/` (always-loaded rules)
+- `gemini/` — Antigravity CLI (`agy`) config: `settings.json`, `statusline.sh`,
+  `config/config.json`. Stow with `--no-folding`; everything else under
+  `~/.gemini` is app state and is gitignored by allowlist
 - `zsh/`, `git/`, `gpg/` — shell, git, and GPG configuration
 
 ## Conventions

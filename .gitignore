@@ -45,5 +45,19 @@ gpg/.gnupg/trustdb.gpg
 # (token comes from NODE_AUTH_TOKEN) and is tracked on purpose.
 !npm/.npmrc
 
+# Antigravity CLI (agy). Only the three settings files are tracked; the rest
+# of ~/.gemini is conversations, history, caches and logs. This allowlist is a
+# backstop for a stow without --no-folding, which would point ~/.gemini here
+# and have agy write its state into a public repo. mcp_config.json stays out
+# because MCP server entries can carry tokens.
+gemini/.gemini/*
+!gemini/.gemini/antigravity-cli/
+!gemini/.gemini/config/
+gemini/.gemini/antigravity-cli/*
+!gemini/.gemini/antigravity-cli/settings.json
+!gemini/.gemini/antigravity-cli/statusline.sh
+gemini/.gemini/config/*
+!gemini/.gemini/config/config.json
+
 # Python bytecode from hooks run with python3
 __pycache__/
