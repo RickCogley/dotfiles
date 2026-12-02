@@ -1,0 +1,117 @@
+# gh-approve — approve a pull request as esoliakanri, switch gh back to
+# rickcogley, and optionally merge. GitHub won't let you approve your own pull
+# request, so the second account gives the review the branch rules ask for.
+#
+#   gh-approve 42                  approve #42 in the current repo
+#   gh-approve 42 -m               approve, then merge as rickcogley
+#   gh-approve -R eSolia/devkit 42
+#   gh-approve https://github.com/eSolia/devkit/pull/42 -m
+#
+# The approval has no comment. The PR is resolved to its URL first, so the
+# review and the merge hit the same PR whatever directory you're in.
+#
+# The merge is `--merge --delete-branch`, without `--admin`: the approval
+# meets the review rule, so required checks still have to pass. A PR whose
+# checks are pending or red stays open, and the → next line says what to run.
+#
+# The switch back to rickcogley sits in an `always` block, so it runs even
+# when the approval fails or you press Ctrl-C.
+#
+# gh runs with GH_TOKEN and GITHUB_TOKEN unset: either one overrides
+# `gh auth switch`, and the approval would come from the wrong account.
+# Both accounts must be logged in once (`gh auth login`; `gh auth status`
+# lists them).
+
+emulate -L zsh
+setopt local_options no_unset
+
+local approver=esoliakanri owner=rickcogley host=github.com
+local usage="usage: gh-approve [-m] [-R OWNER/REPO] <number|url|branch>"
+local pr= out= url= state= author= title= ref= line=
+local -i merge=0 back=0
+local -a repo
+local -a gh=(env -u GH_TOKEN -u GITHUB_TOKEN gh)
+
+# Colour only the glyphs, and only on a terminal (CLI output standard).
+local -A c=(ok '' warn '' fail '' info '' next '' head '' bold '' z '')
+if [[ -t 2 && -z ${NO_COLOR+x} && ${TERM:-} != dumb ]]; then
+  c=(ok $'\e[32m' warn $'\e[33m' fail $'\e[31m' info $'\e[36m'
+     next $'\e[35m' head $'\e[34m' bold $'\e[1m' z $'\e[0m')
+fi
+local fmt='  %s%s%s %-11s %s\n'
+
+while (( $# )); do
+  case $1 in
+    -m|--merge) merge=1 ;;
+    -R|--repo)
+      (( $# >= 2 )) || { print -u2 -r -- "gh-approve: $1 needs OWNER/REPO"; return 1 }
+      repo=(--repo $2); shift ;;
+    -h|--help) print -r -- $usage; return 0 ;;
+    -*) print -u2 -r -- "gh-approve: unknown option $1"; print -u2 -r -- $usage; return 1 ;;
+    *)
+      [[ -z $pr ]] || { print -u2 -r -- "gh-approve: one pull request at a time"; return 1 }
+      pr=$1 ;;
+  esac
+  shift
+done
+[[ -n $pr ]] || { print -u2 -r -- $usage; return 1 }
+
+# Resolve the PR before switching, as whoever is signed in now. Only stdout is
+# parsed; gh's own error, if any, goes straight to the terminal.
+if ! out=$($gh pr view $pr $repo --json url,state,author,title \
+    --jq '[.url, .state, .author.login, .title] | @tsv'); then
+  printf >&2 $fmt "$c[fail]" ✗ "$c[z]" pr "can't find pull request ${pr//[[:cntrl:]]/}"
+  return 1
+fi
+IFS=$'\t' read -r url state author title <<< $out
+ref=${${url#https://*/}/\/pull\//#}   # https://github.com/o/r/pull/42 → o/r#42
+
+printf >&2 '%s==>%s %sgh-approve · %s%s\n' "$c[head]" "$c[z]" "$c[bold]" $ref "$c[z]"
+printf >&2 $fmt "$c[info]" ℹ "$c[z]" pr "${title//[[:cntrl:]]/} · by $author"
+
+if [[ $state != OPEN ]]; then
+  printf >&2 $fmt "$c[fail]" ✗ "$c[z]" state "${(L)state}, nothing to approve"
+  return 1
+fi
+if [[ $author == $approver ]]; then
+  printf >&2 $fmt "$c[fail]" ✗ "$c[z]" author "$approver opened it, so $approver can't approve it"
+  return 1
+fi
+
+{
+  if ! out=$($gh auth switch --hostname $host --user $approver 2>&1); then
+    printf >&2 $fmt "$c[fail]" ✗ "$c[z]" switch "can't switch gh to $approver (gh auth login as $approver?)"
+    for line in ${(f)out}; print -u2 -r -- "    ${line//[[:cntrl:]]/}"
+    return 1
+  fi
+  printf >&2 $fmt "$c[ok]" ✓ "$c[z]" switched "gh → $approver"
+
+  if ! out=$($gh pr review $url --approve 2>&1); then
+    printf >&2 $fmt "$c[fail]" ✗ "$c[z]" approve "$approver couldn't approve $ref"
+    for line in ${(f)out}; print -u2 -r -- "    ${line//[[:cntrl:]]/}"
+    return 1
+  fi
+  printf >&2 $fmt "$c[ok]" ✓ "$c[z]" approved "as $approver · no comment"
+} always {
+  if out=$($gh auth switch --hostname $host --user $owner 2>&1); then
+    back=1
+    printf >&2 $fmt "$c[ok]" ✓ "$c[z]" switched "gh → $owner"
+  else
+    printf >&2 $fmt "$c[fail]" ✗ "$c[z]" switch "gh is still $approver · run: gh auth switch --user $owner"
+    for line in ${(f)out}; print -u2 -r -- "    ${line//[[:cntrl:]]/}"
+  fi
+}
+(( back )) || return 1
+
+if (( ! merge )); then
+  printf >&2 $fmt "$c[next]" → "$c[z]" next "gh pr merge $url --merge --delete-branch (or gh-approve -m next time)"
+  return 0
+fi
+
+if ! out=$($gh pr merge $url --merge --delete-branch 2>&1); then
+  printf >&2 $fmt "$c[warn]" ⚠ "$c[z]" merge "approved, but not merged"
+  for line in ${(f)out}; print -u2 -r -- "    ${line//[[:cntrl:]]/}"
+  printf >&2 $fmt "$c[next]" → "$c[z]" next "when checks pass: gh pr merge $url --merge --delete-branch"
+  return 1
+fi
+printf >&2 $fmt "$c[ok]" ✓ "$c[z]" merged "as $owner · merge commit · branch deleted"
