@@ -19,7 +19,9 @@ Every change that modifies behavior, configuration, content, or dependencies:
 4. **PR.** Create a pull request linking to the issue with `Closes #N` or `Fixes #N` in the body. PR body must include a Summary and Test Plan. Then set it up as you would in the browser:
 
    - **Assign it to the person whose session it is,** the account `gh` is signed in as (`gh api user --jq .login`).
-   - **Request review from `esoliakanri`.** GitHub doesn't let authors approve their own pull requests, so `esoliakanri` is the account that approves.
+   - **Request review from `esoliakanri`** when the repo belongs to the eSolia organization. GitHub doesn't let authors
+     approve their own pull requests, so `esoliakanri` is the account that approves. A repo under a personal account
+     gets the assignment only.
 
    ```bash
    # Terminal: set both when you create it
