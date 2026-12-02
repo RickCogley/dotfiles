@@ -25,7 +25,7 @@ critical_rules:
   - ALWAYS read memory files at session start
   - ALWAYS read CLAUDE.md in subfolders when working on code there for better context
   - ALWAYS check project linting rules BEFORE writing code (deno.json, eslint, etc.)
-  - ALWAYS follow the change management workflow (issue → branch → PR → merge → verify) for non-trivial changes
+  - ALWAYS follow the change management workflow (issue → branch → PR → merge → verify) for non-trivial changes. Assign each PR to the person whose session it is and request review from `esoliakanri`; never approve as `esoliakanri` yourself
   - ALWAYS verify CI and Dependabot after merging to main
   - NEVER connect a repo to a third-party scanning service (Semgrep cloud, Snyk, Guardian-type plugins, scanning GitHub Apps); scanning runs in our own CI only, see "Security scanning" below
 
