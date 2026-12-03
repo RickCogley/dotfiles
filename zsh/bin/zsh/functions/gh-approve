@@ -1,0 +1,156 @@
+# gh-approve — set up a pull request the way you would in the browser, approve
+# it as esoliakanri, and optionally merge it. GitHub won't let you approve your
+# own pull request, so the second account gives the review the branch rules
+# ask for.
+#
+#   gh-approve 42                  assign, request review and approve #42 here
+#   gh-approve 42 -m               same, then merge
+#   gh-approve -R eSolia/devkit 42
+#   gh-approve https://github.com/eSolia/devkit/pull/42 -m
+#
+# What it does, in order, all against the PR's URL so every step hits the
+# same PR whatever directory you're in:
+#
+#   1. assigns the PR to you (the account gh is signed in as)
+#   2. requests review from esoliakanri
+#   3. approves as esoliakanri, with no comment
+#   4. with -m, merges as you: --merge --delete-branch
+#
+# It checks esoliakanri's login before changing anything, so a missing login
+# doesn't leave a PR half set up.
+#
+# The approval runs one gh command with esoliakanri's token in GH_TOKEN
+# (from `gh auth token --user esoliakanri`). gh's active account never
+# changes, so other terminals and Claude sessions keep running as you, and
+# there's nothing to switch back if the run is interrupted. The token stays
+# in a local variable and the environment of that one command: it's never
+# printed or put on a command line. Every other gh call runs with GH_TOKEN
+# and GITHUB_TOKEN unset, so a stray token can't act in your place.
+#
+# The merge leaves out --admin: the approval meets the review rule, so
+# required checks still have to pass. While they're pending or red the PR
+# stays open, and the → next line gives the merge command.
+#
+# Setup, once: `gh auth login` as esoliakanri, then `gh auth switch` back to
+# your own account. `gh auth status` should list both, with yours active.
+# esoliakanri's approval only counts on repos where it has write access.
+
+emulate -L zsh
+setopt local_options no_unset
+
+local approver=esoliakanri host=github.com
+local usage="usage: gh-approve [-m] [-R OWNER/REPO] <number|url|branch>"
+local pr= out= me= tok= url= state= author= title= nwo= num= ref=
+local -i merge=0
+local -a repo
+local -a gh=(env -u GH_TOKEN -u GITHUB_TOKEN gh)   # you, never an env token
+
+# CLI output standard: colour only the glyph and header, only on a terminal.
+local -A g=(ok ✓ warn ⚠ fail ✗ info ℹ next →)
+local -A c=(ok '' warn '' fail '' info '' next '' head '' bold '' z '')
+if [[ -t 2 && -z ${NO_COLOR+x} && ${TERM:-} != dumb ]]; then
+  c=(ok $'\e[32m' warn $'\e[33m' fail $'\e[31m' info $'\e[36m'
+     next $'\e[35m' head $'\e[34m' bold $'\e[1m' z $'\e[0m')
+fi
+_gh_approve_line() {  # <tone> <label> <detail>
+  printf >&2 '  %s%s%s %-11s %s\n' "$c[$1]" "$g[$1]" "$c[z]" "$2" "${3//[[:cntrl:]]/}"
+}
+_gh_approve_out() {   # gh's own output, indented under the step that failed
+  local l
+  for l in ${(f)1}; print -u2 -r -- "    ${l//[[:cntrl:]]/}"
+}
+
+while (( $# )); do
+  case $1 in
+    -m|--merge) merge=1 ;;
+    -R|--repo)
+      (( $# >= 2 )) || { print -u2 -r -- "gh-approve: $1 needs OWNER/REPO"; return 1 }
+      repo=(--repo $2); shift ;;
+    -h|--help) print -r -- $usage; return 0 ;;
+    -*) print -u2 -r -- "gh-approve: unknown option $1"; print -u2 -r -- $usage; return 1 ;;
+    *)
+      [[ -z $pr ]] || { print -u2 -r -- "gh-approve: one pull request at a time"; return 1 }
+      pr=$1 ;;
+  esac
+  shift
+done
+[[ -n $pr ]] || { print -u2 -r -- $usage; return 1 }
+
+# Who you are, and which PR. Only stdout is parsed; gh's own error, if any,
+# goes straight to the terminal.
+if ! me=$($gh api user --jq .login) || [[ -z $me ]]; then
+  _gh_approve_line fail account "gh isn't signed in · gh auth login"
+  return 1
+fi
+if [[ ${(L)me} == ${(L)approver} ]]; then
+  _gh_approve_line fail account "gh's active account is $approver · gh auth switch to your own first"
+  return 1
+fi
+if ! out=$($gh pr view $pr $repo --json url,state,author,title \
+    --jq '[.url, .state, .author.login, .title] | @tsv'); then
+  _gh_approve_line fail pr "can't find pull request $pr"
+  return 1
+fi
+IFS=$'\t' read -r url state author title <<< $out
+nwo=${${url#https://*/}%/pull/*}   # https://github.com/o/r/pull/42 → o/r
+num=${url##*/}
+ref=$nwo#$num
+
+printf >&2 '%s==>%s %sgh-approve · %s%s\n' "$c[head]" "$c[z]" "$c[bold]" "$ref" "$c[z]"
+_gh_approve_line info pr "$title · by $author"
+
+if [[ $state != OPEN ]]; then
+  _gh_approve_line fail state "${(L)state}, nothing to approve"
+  return 1
+fi
+if [[ ${(L)author} == ${(L)approver} ]]; then
+  _gh_approve_line fail author "$approver opened it, so $approver can't approve it"
+  return 1
+fi
+if ! tok=$($gh auth token --hostname $host --user $approver 2>/dev/null) || [[ -z $tok ]]; then
+  _gh_approve_line fail token "no gh login for $approver · gh auth login, then gh auth switch back to $me"
+  return 1
+fi
+
+# 1. Assign. GitHub can leave a login out without an error, so read it back.
+out=$($gh api -X POST repos/$nwo/issues/$num/assignees -f "assignees[]=$me" \
+  --jq '.assignees[].login' 2>&1)
+if (( ! ${${(L)${(f)out}}[(Ie)${(L)me}]} )); then
+  _gh_approve_line fail assign "GitHub didn't assign $me"
+  _gh_approve_out $out
+  return 1
+fi
+_gh_approve_line ok assigned $me
+
+# 2. Request review. A 422 here usually means esoliakanri can't see the repo.
+out=$($gh api -X POST repos/$nwo/pulls/$num/requested_reviewers -f "reviewers[]=$approver" \
+  --jq '.requested_reviewers[].login' 2>&1)
+if (( ! ${${(L)${(f)out}}[(Ie)${(L)approver}]} )); then
+  _gh_approve_line fail request "couldn't request review from $approver (a collaborator on $nwo?)"
+  _gh_approve_out $out
+  return 1
+fi
+_gh_approve_line ok requested "review from $approver"
+
+# 3. Approve with esoliakanri's token, for this one command only.
+if ! out=$(GH_TOKEN=$tok command gh pr review $url --approve 2>&1); then
+  tok=
+  _gh_approve_line fail approve "$approver couldn't approve $ref"
+  _gh_approve_out $out
+  return 1
+fi
+tok=
+_gh_approve_line ok approved "as $approver · no comment"
+
+# 4. Merge, as you.
+if (( ! merge )); then
+  _gh_approve_line next next "gh pr merge $url --merge --delete-branch (or gh-approve -m next time)"
+  return 0
+fi
+if ! out=$($gh pr merge $url --merge --delete-branch 2>&1); then
+  _gh_approve_line warn merge "approved, but not merged"
+  _gh_approve_out $out
+  _gh_approve_line next next "when checks pass: gh pr merge $url --merge --delete-branch"
+  return 1
+fi
+_gh_approve_line ok merged "as $me · merge commit · branch deleted"

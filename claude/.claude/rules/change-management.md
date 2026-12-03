@@ -16,7 +16,26 @@ Every change that modifies behavior, configuration, content, or dependencies:
 1. **Issue first.** Create a GitHub issue describing the change before starting work. Use the `change-request` issue template. If an issue already exists, reference it.
 2. **Branch.** Create a feature branch from `main` named `{type}/{short-description}` (e.g., `feat/engagement-model`, `fix/ja-em-dash-cleanup`).
 3. **Work.** Make changes on the branch. Run the project's verify/preflight checks before committing.
-4. **PR.** Create a pull request linking to the issue with `Closes #N` or `Fixes #N` in the body. PR body must include a Summary and Test Plan.
+4. **PR.** Create a pull request linking to the issue with `Closes #N` or `Fixes #N` in the body. PR body must include a Summary and Test Plan. Then set it up as you would in the browser:
+
+   - **Assign it to the person whose session it is,** the account `gh` is signed in as (`gh api user --jq .login`).
+   - **Request review from `esoliakanri`** when the repo belongs to the eSolia organization. GitHub doesn't let authors
+     approve their own pull requests, so `esoliakanri` is the account that approves. A repo under a personal account
+     gets the assignment only.
+
+   ```bash
+   # Terminal: set both when you create it
+   gh pr create --assignee @me --reviewer esoliakanri --body-file <path> ...
+   # Cloud session, or a PR that already exists (REST; cloud sessions can't use GraphQL)
+   gh api -X POST repos/{owner}/{repo}/issues/{n}/assignees -f 'assignees[]=<login>' --jq '.assignees[].login'
+   gh api -X POST repos/{owner}/{repo}/pulls/{n}/requested_reviewers -f 'reviewers[]=esoliakanri' --jq '.requested_reviewers[].login'
+   ```
+
+   Read both responses. GitHub can leave an assignee out without returning an error, and a 422 on the review
+   request usually means `esoliakanri` isn't a collaborator on that repo. If either didn't take, say so in your
+   final message; don't skip it quietly. Agents request the review and never submit it: approving as
+   `esoliakanri` is the person's step.
+
 5. **Merge.** Merge with `gh pr merge --admin --merge --delete-branch` (org policy blocks auto-merge; admin override is authorized for the repo owner).
 6. **Post-merge verification.** After every merge to main:
    - Check GitHub CI: `gh run list --limit 3`
