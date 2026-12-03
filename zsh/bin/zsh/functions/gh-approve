@@ -107,7 +107,17 @@ if [[ ${(L)author} == ${(L)approver} ]]; then
   _gh_approve_line fail author "$approver opened it, so $approver can't approve it"
   return 1
 fi
-if ! tok=$($gh auth token --hostname $host --user $approver 2>/dev/null) || [[ -z $tok ]]; then
+# gh stores a login as GitHub spells it (eSoliaKanri) and `gh auth token
+# --user` matches case-sensitively, so look up the stored spelling first.
+# `gh auth status` masks tokens; only its account lines are read.
+local acct= sline=
+for sline in ${(f)"$($gh auth status --hostname $host 2>&1)"}; do
+  if [[ ${(L)sline} == *" account ${(L)approver} "* ]]; then
+    acct=${${sline##* account }%% *}
+    break
+  fi
+done
+if [[ -z $acct ]] || ! tok=$($gh auth token --hostname $host --user $acct 2>/dev/null) || [[ -z $tok ]]; then
   _gh_approve_line fail token "no gh login for $approver · gh auth login, then gh auth switch back to $me"
   return 1
 fi
