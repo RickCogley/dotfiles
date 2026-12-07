@@ -1,10 +1,13 @@
 # Change Management Rule (ISO 27001)
 
-> **Provenance.** This global copy mirrors the canonical rule at
+> **Provenance.** This global copy condenses the canonical rule at
 > `eSolia/devkit` → `.claude/shared-rules/change-management.md`, which is
 > auto-synced into consumer repos' `.claude/rules/`. This dotfiles copy is
 > **not** a devkit consumer, so it does not update automatically. When the
 > canonical rule changes, update it there first, then mirror the change here.
+> It leaves out the client review branch flow and the ISO 27001 rationale:
+> consumer repos load the full rule, so this copy stays small for sessions
+> that load both.
 > If the two diverge, the devkit `shared-rules` copy wins.
 
 All code and content changes must follow a traceable workflow that an auditor can verify: **issue → branch → PR → merge → verify**.
@@ -92,21 +95,9 @@ git branch --unset-upstream
 git push -u origin HEAD
 ```
 
-## Client review branches (dev / staging)
+## Client review branches
 
-The default flow above — feature branch → `main` — applies to most changes (including Dependabot and other dependency/security bumps, which route straight to `main`, no client preview). Some clients, however, want to **preview a change before it goes live**. For those repos we keep a long-lived **review branch** wired to a stable preview deployment, so the client always reviews at the **same URL** instead of a new per-change preview link.
-
-**Which branch is the review branch is per-repo, not universal:** some use `dev`, some use `staging`. Each repo that uses this flow declares its review branch in `.claude/rules/local/branch-strategy.md`. If that file is absent, the repo follows the plain feature → `main` flow with no review branch. A repo's production branch is not always `main` either; the local file states that too. Read it before branching.
-
-**Flow when a change needs client review:**
-
-1. **Issue + feature branch** as normal (`{type}/{short-description}` from the production branch).
-2. **PR the feature branch into the review branch** (`dev` or `staging`), not into `main`. Merging deploys it to the fixed preview URL.
-3. **Client reviews at the stable preview URL.** Iterate on the feature branch and re-merge to the review branch until approved.
-4. **Promote to production.** Once the client approves, merge to the production branch via PR, so the approval is captured in the evidence chain (note the approval in the promoting PR).
-5. **Post-merge verification** as in the Standard Workflow.
-
-**Keep the review branch and production reconciled.** Changes land on the review branch first, so `dev`/`staging` can drift ahead of `main`. After promoting, make sure nothing approved is left stranded on the review branch. After a direct-to-`main` change (e.g. Dependabot), refresh the review branch from `main` so it stays even. The review branch is a preview staging area, not a second trunk.
+Repos with a client review branch (`dev` or `staging`) are devkit consumers and carry the full rule in `.claude/rules/change-management.md`, with the branch named in `.claude/rules/local/branch-strategy.md`. Read both before branching there.
 
 ## Fast Track (Exceptions)
 
@@ -143,16 +134,3 @@ InfoSec: [security/quality/privacy consideration]
 - `Privacy: no PII handling changes`
 
 If a change has no security, quality, or privacy implications, state that explicitly. The purpose is auditability, not bureaucracy.
-
-## Rationale
-
-This workflow produces the evidence chain that ISO 27001 (A.8.9 Configuration Management, A.8.25 Secure Development Lifecycle, A.8.32 Change Management) requires:
-
-- **Change request** → GitHub issue with description and acceptance criteria
-- **Authorization** → PR review and merge approval
-- **Testing** → CI checks (lint, typecheck, test, security scan)
-- **Implementation** → Commits on feature branch
-- **Verification** → Post-merge CI and deploy confirmation
-- **Release** → Tagged release with changelog
-
-An auditor can trace any production change from release → PR → issue → commits → CI results.
