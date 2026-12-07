@@ -143,14 +143,6 @@ cicd:
     skip_in_ci: ["filesystem operations", "git operations", "network-dependent"]
     pattern: 'ignore: Deno.env.get("CI") === "true"'
 
-# Session Initialization
-session_init:
-  steps:
-    1: "Read global memory (~/.claude/CLAUDE.md)"
-    2: "Read project memory (./CLAUDE.md if exists)"
-    3: "Use Glob tool to find all CLAUDE.md files in project subfolders with pattern '**/CLAUDE.md', read and understand their context for the specific code areas they document"
-    4: "Note includeCoAuthoredBy: false setting"
-    5: "Apply all critical rules"
 ```
 
 ## Secrets: use `keys`
@@ -198,64 +190,14 @@ and was removed 2026-11-06). This matters most in client repos.
 
 ## Cloudflare Workers
 
-Authentication uses a single Account API Token (not OAuth):
-- Token stored in `~/.ssh/tokens/CLOUDFLARE_API_TOKEN_ESOLIA` (keys catalog pattern `CLOUDFLARE_API_TOKEN_{ACCOUNT}`), exported as `CLOUDFLARE_API_TOKEN` by `~/.envrc`
-- In a repo wired with `keys`, use its token instead: `keys run --only CLOUDFLARE_API_TOKEN -- wrangler …` (or the repo's script, e.g. jac-2026 `pnpm cf …`). The global export is the eSolia account only; client accounts are never in it
-- **Never run `wrangler login`** — if `~/.wrangler/config/default.toml` exists, delete it
-- Wrangler reads `CLOUDFLARE_API_TOKEN` env var automatically
+Authentication uses an Account API Token, never OAuth:
+- The eSolia token is `~/.ssh/tokens/CLOUDFLARE_API_TOKEN_ESOLIA` (catalog pattern `CLOUDFLARE_API_TOKEN_{ACCOUNT}`), exported as `CLOUDFLARE_API_TOKEN` by `~/.envrc`. Client accounts are never in that export
+- In a repo wired with `keys`, use its token: `keys run --only CLOUDFLARE_API_TOKEN -- wrangler …` (or the repo's script, e.g. jac-2026 `pnpm cf …`)
+- **Never run `wrangler login`**; if `~/.wrangler/config/default.toml` exists, delete it
+- **Every `wrangler.jsonc` MUST have `account_id`.** Account tokens cannot call `/memberships`, so without it every wrangler operation fails with code 9106/10001
+- The Cloudflare MCP server (user scope) stores the literal token when added; re-add it after a token rotation
 
-**Every `wrangler.jsonc` MUST have `account_id`:**
-
-```jsonc
-{
-  "account_id": "ab2ac8ca4000c79ae4a66377276585be",
-  "name": "worker-name",
-  // ...
-}
-```
-
-Account API tokens cannot call `/memberships` (a user-level endpoint). Without `account_id`, wrangler tries `/memberships` to discover the account and fails with code 9106/10001. This applies to ALL wrangler operations (deploy, R2, D1, secrets, etc.).
-
-**Every Worker should have observability enabled, with both sampling rates
-set explicitly.** An omitted `head_sampling_rate` is not neutral — Cloudflare
-defaults it to `1`, so leaving it out means 100%.
-
-From 2026-12-01 Cloudflare bills observability as one metered pipeline
-($0.25/GB ingested beyond the included 50 GB), and **traces are a second
-ingestion stream alongside logs**, so both rates matter.
-
-**Default to `1` on both streams; sample only a Worker measured to need
-it.** Measured 2026-11-20 over 30 days with everything at 100%, the eSolia
-account ingested 22.9 GB (traces 14.0, logs 8.8) and JAC 6.2 GB, each against
-its own 50 GB included, so sampling buys nothing yet and costs diagnostic
-fidelity:
-
-```jsonc
-"observability": {
-  "enabled": true,
-  "logs": { "enabled": true, "invocation_logs": true, "head_sampling_rate": 1 },
-  "traces": { "enabled": true, "head_sampling_rate": 1 }
-}
-```
-
-When one Worker's own ingestion becomes a meaningful share of the allowance,
-sample **that Worker**: traces first (a sample still shows where time goes),
-logs last (a sampled log loses the one error you are chasing). Any rate
-below `1` carries the measurement behind it, with its date, in a config
-comment.
-
-**Every Worker also sets `limits.cpu_ms`** (5000–10000 for HTTP handlers,
-higher only with a documented reason), the one Cloudflare-native per-Worker
-spend cap, and `workers_dev: false` unless a `workers.dev` hostname is the
-product.
-
-The full policy and its reasoning live in devkit
-`.claude/shared-rules/cloudflare-cost-guards.md`, which is the source of truth
-— this is the short version.
-
-**Cloudflare MCP:**
-- Configured at user scope: `claude mcp add --transport http --header "Authorization: Bearer $TOKEN" -s user cloudflare https://mcp.cloudflare.com/mcp`
-- MCP stores the literal token at add-time — must re-add after token rotation
+Every Worker also enables observability with `head_sampling_rate` set explicitly on **both** `logs` and `traces` (default `1`; an omitted rate means 100%), sets `limits.cpu_ms` (5000–10000 for HTTP handlers), and sets `workers_dev: false` unless a `workers.dev` hostname is the product. A rate below `1` carries its measurement and date in a config comment. The full policy and its reasoning: devkit `.claude/shared-rules/cloudflare-cost-guards.md`, which loads in consumer repos when wrangler config or Worker code is touched.
 
 ## Working Habits (model-agnostic, mandatory on Opus/Sonnet)
 
@@ -286,21 +228,7 @@ Two caveats:
 
 ## Outlook email drafts
 
-Every block element in an Outlook email body must carry this style inline —
-`<div>`, `<li>` and `<td>` alike. Never emit a bare block element, and never
-use `<p>` (Word adds its own margins):
-
-`direction:ltr;font-family:Aptos,Arial,Helvetica,sans-serif;mso-generic-font-family:swiss;font-size:12pt;color:rgb(0,0,0)`
-
-Unstyled HTML renders as Times New Roman in Windows Outlook, and the defect
-is invisible on macOS. Do not add a signature — Outlook appends it.
-
-**Delivery matters:** the Microsoft 365 MCP draft tools (`outlook_create_draft`,
-`outlook_create_reply_draft`, `outlook_update_draft`, `outlook_send_mail`)
-**reject `style=`**, so a body sent through them is unstyled. For styled,
-Windows-correct mail use an AppleScript draft or paste the HTML into the compose
-window; if only an MCP tool is available, say the body will be unstyled rather
-than present it as correct. Full detail: the `outlook-email-html` skill.
+For any Outlook email body (new mail, reply, forward, Graph draft), use the `outlook-email-html` skill first. Every block element needs inline font styling or Windows Outlook renders Times New Roman, and the Microsoft 365 MCP draft tools reject `style=`, so a body sent through them is unstyled: say so rather than present it as correct. Never add a signature.
 
 ## Override Hierarchy
 
