@@ -74,10 +74,17 @@
 # GitHub logins come from gh (gh auth login), never from the keychain, so
 # gh auth status shows the account git pushes as, and gh auth logout signs
 # git out too. The empty helper line drops osxkeychain for these hosts.
+#
+# The username pins git to one account. gh only hands git its active account's
+# token, and refuses when that isn't the username asked for, so if gh is
+# switched to another account a push fails instead of running as it. If git
+# asks for a GitHub password, press Ctrl-C and run: gh auth switch -u RickCogley
 [credential "https://github.com"]
+	username = RickCogley
 	helper =
 	helper = !gh auth git-credential
 [credential "https://gist.github.com"]
+	username = RickCogley
 	helper =
 	helper = !gh auth git-credential
 [gpg]
